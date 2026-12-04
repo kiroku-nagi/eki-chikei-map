@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>乗る人の数と地形の地図｜全国の駅と線路を標高の上に</title>
+<meta name="description" content="全国約8,000駅の1日の乗降客数（2023年度）と線路を、標高の色分けと陰影の上に重ねた地図。山と川が線路と人の流れをどう決めているかを、自分の目で確かめられます。">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  #map { position: absolute; inset: 0; }
+  .panel { position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(255,255,255,.94); border-radius: 10px;
+           padding: 10px 12px; max-width: 300px; box-shadow: 0 2px 10px rgba(0,0,0,.2); font-size: 13px; line-height: 1.5; }
+  .panel h1 { font-size: 15px; margin: 0 0 4px; }
+  .panel p { margin: 4px 0; color: #333; }
+  .panel label { display: block; margin: 4px 0; }
+  .panel input[type=search] { width: 100%; box-sizing: border-box; padding: 6px; font-size: 14px; border: 1px solid #aaa; border-radius: 6px; }
+  .legend span { display: inline-block; width: 18px; height: 4px; margin-right: 4px; vertical-align: middle; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .note { font-size: 11px; color: #555; }
+  #hits { max-height: 160px; overflow-y: auto; }
+  #hits div { padding: 3px 0; cursor: pointer; border-bottom: 1px solid #eee; }
+  @media (max-width: 600px) { .panel { max-width: calc(100% - 40px); } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <h1>乗る人の数と地形の地図</h1>
+  <p>円の大きさ＝駅の1日の乗降客数（2023年度）。下地は標高の色分けと陰影。円をタップすると数字が出ます。</p>
+  <input id="q" type="search" placeholder="駅名で探す（例：新宿、近鉄奈良）">
+  <div id="hits"></div>
+  <details>
+    <summary>表示の切り替え</summary>
+    <label><input type="checkbox" id="relief" checked> 標高の色分け</label>
+    <label>濃さ <input type="range" id="reliefop" min="0" max="100" value="55"></label>
+    <label><input type="checkbox" id="hill" checked> 陰影（山の起伏）</label>
+    <label><input type="checkbox" id="sta" checked> 駅（乗降客数）</label>
+    <div class="legend">
+      <div><span style="background:#d62728"></span>JR 新幹線</div>
+      <div><span style="background:#2ca02c"></span>JR 在来線</div>
+      <div><span style="background:#ff7f0e"></span>私鉄（民営）</div>
+      <div><span style="background:#1f77b4"></span>公営（市営地下鉄など）</div>
+      <div><span style="background:#9467bd"></span>第三セクター</div>
+    </div>
+  </details>
+  <details>
+    <summary>出典と注意</summary>
+    <p class="note">出典：国土交通省 国土数値情報ダウンロードサイト（<a href="https://nlftp.mlit.go.jp/ksj/" target="_blank" rel="noopener">https://nlftp.mlit.go.jp/ksj/</a>）の「鉄道（N02-23）」「駅別乗降客数（S12-24）」を加工して作成。線路は表示を軽くするため形を簡略化しています。</p>
+    <p class="note">下地：地理院タイル（淡色地図・色別標高図・陰影起伏図）を使用。</p>
+    <p class="note">乗降客数は国土数値情報の値のまま（1日あたり）。同じ駅の同じ会社の路線は1つにまとめています。会社の公表値とは数え方（乗車だけ／乗り換えの扱いなど）が違うことがあります。値の無い駅は表示していません。</p>
+    <p class="note">このページは個人が作った非公式のものです。国や各社とは関係ありません。</p>
+  </details>
+</div>
+<script>
+const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
+const KSJ = '<a href="https://nlftp.mlit.go.jp/ksj/" target="_blank" rel="noopener">国土数値情報</a>（加工して作成）';
+const map = new maplibregl.Map({
+  container: 'map', center: [137.5, 36.0], zoom: 5, minZoom: 4, maxZoom: 16, hash: true,
+  style: {
+    version: 8,
+    sources: {
+      pale: { type: 'raster', tiles: ['https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 18, attribution: GSI },
+      relief: { type: 'raster', tiles: ['https://cyberjapandata.gsi.go.jp/xyz/relief/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 5, maxzoom: 15 },
+      hill: { type: 'raster', tiles: ['https://cyberjapandata.gsi.go.jp/xyz/hillshademap/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 2, maxzoom: 16 },
+      rail: { type: 'geojson', data: 'rail.geojson', attribution: KSJ },
+      sta: { type: 'geojson', data: 'station.geojson' }
+    },
+    layers: [
+      { id: 'pale', type: 'raster', source: 'pale' },
+      { id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-opacity': 0.55 } },
+      { id: 'hill', type: 'raster', source: 'hill', paint: { 'raster-opacity': 0.35 } },
+      { id: 'rail', type: 'line', source: 'rail',
+        paint: { 'line-color': ['match', ['get', 'k'], 1, '#d62728', 2, '#2ca02c', 3, '#1f77b4', 4, '#ff7f0e', '#9467bd'],
+                 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.8, 10, 2, 14, 4] } },
+      { id: 'sta', type: 'circle', source: 'sta', layout: { 'circle-sort-key': ['-', 0, ['get', 'v']] },
+        paint: { 'circle-color': 'rgba(20,20,20,0.55)', 'circle-stroke-color': '#fff', 'circle-stroke-width': 0.6,
+                 'circle-radius': ['interpolate', ['linear'], ['zoom'],
+                   5, ['*', 0.012, ['sqrt', ['get', 'v']]],
+                   10, ['*', 0.025, ['sqrt', ['get', 'v']]],
+                   14, ['*', 0.08, ['sqrt', ['get', 'v']]]] } }
+    ]
+  }
+});
+map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+const fmt = n => n.toLocaleString('ja-JP');
+map.on('click', 'sta', e => {
+  const p = e.features[0].properties;
+  const ch = p.v19 > 0 ? `（2019年度 ${fmt(p.v19)}人、${(p.v / p.v19 * 100 - 100).toFixed(0)}%）` : '';
+  new maplibregl.Popup().setLngLat(e.lngLat)
+    .setHTML(`<b>${p.n}</b>（${p.o}）<br>${p.l}<br>1日の乗降客数 <b>${fmt(p.v)}人</b>（2023年度）<br><span style="font-size:11px">${ch}</span>`)
+    .addTo(map);
+});
+map.on('mouseenter', 'sta', () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'sta', () => map.getCanvas().style.cursor = '');
+const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+document.getElementById('relief').onchange = e => vis('relief', e.target.checked);
+document.getElementById('hill').onchange = e => vis('hill', e.target.checked);
+document.getElementById('sta').onchange = e => vis('sta', e.target.checked);
+document.getElementById('reliefop').oninput = e => map.setPaintProperty('relief', 'raster-opacity', e.target.value / 100);
+let stations = [];
+fetch('station.geojson').then(r => r.json()).then(d => stations = d.features);
+document.getElementById('q').oninput = e => {
+  const q = e.target.value.trim(); const box = document.getElementById('hits'); box.innerHTML = '';
+  if (!q) return;
+  stations.filter(f => f.properties.n.includes(q)).slice(0, 30).forEach(f => {
+    const el = document.createElement('div');
+    el.textContent = `${f.properties.n}（${f.properties.o}）${fmt(f.properties.v)}人`;
+    el.onclick = () => map.flyTo({ center: f.geometry.coordinates, zoom: 13 });
+    box.appendChild(el);
+  });
+};
+</script>
+</body>
+</html>
