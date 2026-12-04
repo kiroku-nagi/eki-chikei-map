@@ -21,14 +21,14 @@
   .note { font-size: 11px; color: #555; }
   #hits { max-height: 160px; overflow-y: auto; }
   #hits div { padding: 3px 0; cursor: pointer; border-bottom: 1px solid #eee; }
-  @media (max-width: 600px) { .panel { max-width: calc(100% - 40px); } }
+  @media (max-width: 600px) { .panel { max-width: calc(100% - 40px); padding: 6px 10px; font-size: 12px; } .panel p.lead { display: none; } }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div class="panel">
   <h1>乗る人の数と地形の地図</h1>
-  <p>円の大きさ＝駅の1日の乗降客数（2023年度）。下地は標高の色分けと陰影。円をタップすると数字が出ます。</p>
+  <p class="lead">円の大きさ＝駅の1日の乗降客数（2023年度）。下地は標高の色分けと陰影。円をタップすると数字が出ます。</p>
   <input id="q" type="search" placeholder="駅名で探す（例：新宿、近鉄奈良）">
   <div id="hits"></div>
   <details>
@@ -57,7 +57,7 @@
 const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
 const KSJ = '<a href="https://nlftp.mlit.go.jp/ksj/" target="_blank" rel="noopener">国土数値情報</a>（加工して作成）';
 const map = new maplibregl.Map({
-  container: 'map', center: [137.5, 36.0], zoom: 5, minZoom: 4, maxZoom: 16, hash: true,
+  container: 'map', bounds: [[129.5, 31.0], [145.5, 45.5]], minZoom: 4, maxZoom: 16, hash: true,
   style: {
     version: 8,
     sources: {
